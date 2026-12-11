@@ -1,0 +1,5 @@
+.DS_Store
+Thumbs.db
+*.log
+food-data.json
+__pycache__/

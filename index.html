@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Еда" />
+  <meta name="theme-color" content="#18202E" />
+  <title>Еда, бюджет и привычки</title>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Russo+One&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <h1>Еда и бюджет</h1>
+      <span class="sync" id="sync">Загружаю…</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Разделы">
+      <button role="tab" data-tab="today" id="tab-today"><span class="ic" aria-hidden="true">◉</span>Сегодня</button>
+      <button role="tab" data-tab="products" id="tab-products"><span class="ic" aria-hidden="true">📦</span>Продукты</button>
+      <button role="tab" data-tab="budget" id="tab-budget"><span class="ic" aria-hidden="true">🛒</span>На бюджет</button>
+      <button role="tab" data-tab="stats" id="tab-stats"><span class="ic" aria-hidden="true">📊</span>Итоги</button>
+    </nav>
+
+    <!-- СЕГОДНЯ -->
+    <section class="view" id="v-today" role="tabpanel" aria-labelledby="tab-today">
+      <div class="card hero" id="hero"></div>
+      <div id="daystate"></div>
+
+      <!-- Шаги -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3>Шаги за сегодня (из iPhone «Здоровье»)</h3>
+          <span class="chip step" id="steps-chip">0</span>
+        </div>
+        <div class="row" style="flex-wrap:nowrap">
+          <input id="steps-val" type="number" min="0" inputmode="numeric" placeholder="Например: 5400" aria-label="Шаги за сегодня" />
+          <button class="btn stepb sm" type="button" id="steps-1k" style="flex:none">+1000</button>
+          <button class="btn stepb sm" type="button" id="steps-2k" style="flex:none">+2000</button>
+          <button class="btn dark sm" type="button" id="steps-save" style="flex:none">Ок</button>
+        </div>
+      </div>
+
+      <!-- Быстрый ввод еды и трат -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2>Записать еду / покупку</h2>
+          <span class="chip" id="today-count">0 записей</span>
+        </div>
+        <input id="food-search" placeholder="Поиск: яйца, сосиски, хлеб, творог..." aria-label="Поиск продукта" />
+        <div class="qgrid" id="quick-grid"></div>
+        <p class="small muted" id="quick-empty" hidden>Не нашёл в базе — добавь во вкладке «Продукты» или жми «Нет сил / На глаз».</p>
+
+        <!-- Панель подтверждения выбранного продукта -->
+        <form class="subpanel" id="entry-form" hidden>
+          <div class="row" style="justify-content:space-between">
+            <strong id="ef-title">Продукт</strong>
+            <button class="linkbtn" type="button" id="ef-close">✕ закрыть</button>
+          </div>
+          <span class="small muted" id="ef-meta"></span>
+          <div class="two-col">
+            <label class="f" for="ef-qty">Сколько (шт / пачек / чашек)
+              <input id="ef-qty" type="number" step="0.5" min="0.5" value="1" inputmode="decimal" />
+            </label>
+            <label class="f" for="ef-mode">Как учитывать
+              <select id="ef-mode">
+                <option value="buy_eat">Купил и съел (₽ + ккал)</option>
+                <option value="home">Из дома (0 ₽ + ккал)</option>
+                <option value="stock">Купил в запас (только ₽)</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm" type="button" data-q="0.5">0.5</button>
+            <button class="btn ghost sm" type="button" data-q="1">1</button>
+            <button class="btn ghost sm" type="button" data-q="2">2</button>
+            <button class="btn ghost sm" type="button" data-q="3">3</button>
+            <button class="btn ghost sm" type="button" data-q="10">10 (дес.)</button>
+          </div>
+          <div class="two-col" id="ef-price-wrap">
+            <label class="f" for="ef-store">Магазин
+              <select id="ef-store"></select>
+            </label>
+            <label class="f" for="ef-price">Цена всего (₽) — обновит базу
+              <input id="ef-price" type="number" min="0" step="1" inputmode="numeric" placeholder="Напр. 140" />
+            </label>
+          </div>
+          <span class="small muted" id="ef-hint"></span>
+          <button class="btn" type="submit" id="ef-submit">Записать</button>
+        </form>
+
+        <div class="row">
+          <button class="btn ghost sm" type="button" id="noforce-btn">⚡ Нет сил / На глаз</button>
+          <button class="btn ghost sm" type="button" id="buy-btn">🛒 Закупка в запас (₽)</button>
+        </div>
+
+        <!-- Нет сил / На глаз -->
+        <div class="subpanel" id="noforce-box" hidden>
+          <p class="small">Когда лень считать или еда без этикетки — нажми примерный приём пищи:</p>
+          <div class="two-col">
+            <label class="f" for="noforce-store">Магазин (если покупал)
+              <select id="noforce-store"></select>
+            </label>
+            <label class="f" for="noforce-price">Цена (₽, если платил)
+              <input id="noforce-price" type="number" min="0" inputmode="numeric" placeholder="0" />
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm nf-btn" type="button" data-kcal="200" data-protein="10" data-group="carb" data-label="Лёгкий на глаз">Лёгкий ~200</button>
+            <button class="btn ghost sm nf-btn" type="button" data-kcal="500" data-protein="25" data-group="protein" data-label="Обычный приём на глаз">Обычный ~500</button>
+            <button class="btn ghost sm nf-btn" type="button" data-kcal="800" data-protein="32" data-group="protein" data-label="Плотный приём на глаз">Плотный ~800</button>
+            <button class="btn snack sm nf-btn" type="button" data-kcal="350" data-protein="4" data-group="snack" data-label="Перекус / сладкое на глаз">Сладкое ~350</button>
+          </div>
+        </div>
+
+        <!-- Закупка в запас -->
+        <div class="subpanel" id="buy-box" hidden>
+          <p class="small">Запишет трату в ₽ и сохранит цену для этого магазина (калории не добавит, пока не съешь).</p>
+          <label class="f" for="buy-prod">Продукт
+            <select id="buy-prod"></select>
+          </label>
+          <div class="two-col">
+            <label class="f" for="buy-qty">Сколько шт/пачек в покупке
+              <input id="buy-qty" type="number" min="1" step="1" value="10" inputmode="numeric" />
+            </label>
+            <label class="f" for="buy-store">Магазин
+              <select id="buy-store"></select>
+            </label>
+          </div>
+          <label class="f" for="buy-price">Сколько заплатил за всё (₽)
+            <input id="buy-price" type="number" min="1" step="1" inputmode="numeric" placeholder="Напр. 140" />
+          </label>
+          <button class="btn" type="button" id="buy-save">Сохранить закупку</button>
+        </div>
+      </div>
+
+      <!-- Анти-срыв -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3>Тянет на сладкое / перекус?</h3>
+          <button class="btn snack sm" type="button" id="urge-btn">⏸ Пауза 5 мин</button>
+        </div>
+        <div class="subpanel snack-box" id="urge-box" hidden>
+          <div class="urge-timer" id="urge-timer">05:00</div>
+          <p class="small" id="urge-advice">Подожди 5 минут, выпей стакан воды или чая. Что сейчас происходит на самом деле?</p>
+          <div class="row" id="urge-triggers">
+            <button class="btn ghost sm" type="button" data-trig="Стресс">Стресс</button>
+            <button class="btn ghost sm" type="button" data-trig="Скука">Скука</button>
+            <button class="btn ghost sm" type="button" data-trig="Усталость">Усталость</button>
+            <button class="btn ghost sm" type="button" data-trig="Поздно лёг">Поздно лёг</button>
+            <button class="btn ghost sm" type="button" data-trig="Реальный голод">Реальный голод</button>
+          </div>
+          <div class="row">
+            <button class="linkbtn" type="button" id="urge-reset">Сбросить и закрыть</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Лента сегодняшнего дня -->
+      <div class="card">
+        <h3>Сегодня записано</h3>
+        <ul class="log-list" id="today-log"></ul>
+      </div>
+
+      <!-- Заметка -->
+      <div class="card">
+        <label class="f" for="note" id="note-label">Наблюдение дня</label>
+        <textarea id="note" placeholder="Как чувствовался голод, что сработало, какие цены заметил"></textarea>
+        <span class="saved" id="note-saved"></span>
+      </div>
+
+      <!-- 14 дней -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3>Последние 14 дней</h3>
+          <span class="muted small">зелёный — день записан · ★ в ориентире</span>
+        </div>
+        <div class="strip" id="strip"></div>
+      </div>
+    </section>
+
+    <!-- ПРОДУКТЫ -->
+    <section class="view" id="v-products" role="tabpanel" aria-labelledby="tab-products" hidden>
+      <div class="card">
+        <h2>Что фоткать в магазине для базы</h2>
+        <p class="small">На кассе или у полки просто сфоткай и скинь в чат Antigravity:</p>
+        <ol class="rules">
+          <li><strong>Обратную сторону пачки:</strong> где написаны ккал, белки на 100 г и вес/объём всей упаковки.</li>
+          <li><strong>Ценник:</strong> цену и название магазина (или просто подпиши в чате: «Самбери 129р»). Для фруктов/овощей хватит фото ценника за 1 кг.</li>
+        </ol>
+        <details class="box-acc" id="add-prod-details">
+          <summary>+ Добавить продукт и цену вручную прямо сейчас</summary>
+          <div class="stack">
+            <div class="two-col">
+              <label class="f" for="np-name">Название
+                <input id="np-name" placeholder="Напр. Творог 5%" />
+              </label>
+              <label class="f" for="np-unit">Единица
+                <input id="np-unit" placeholder="1 пачка / 1 шт / 100 г" value="1 шт" />
+              </label>
+            </div>
+            <div class="two-col">
+              <label class="f" for="np-kcal">Калории в 1 единице
+                <input id="np-kcal" type="number" min="0" inputmode="numeric" placeholder="220" />
+              </label>
+              <label class="f" for="np-prot">Белок (г) в 1 единице
+                <input id="np-prot" type="number" min="0" step="0.5" inputmode="decimal" placeholder="18" />
+              </label>
+            </div>
+            <div class="two-col">
+              <label class="f" for="np-group">Группа
+                <select id="np-group">
+                  <option value="protein">Белок (мясо, яйца, творог)</option>
+                  <option value="veg_fruit">Овощи и фрукты</option>
+                  <option value="carb">Гарнир, хлеб, крупы</option>
+                  <option value="snack">Перекус / сладкое</option>
+                  <option value="drink">Напиток</option>
+                </select>
+              </label>
+              <label class="f" for="np-pack">Штук в пачке (для цены)
+                <input id="np-pack" type="number" min="1" value="1" inputmode="numeric" />
+              </label>
+            </div>
+            <label class="chk">
+              <input id="np-ready" type="checkbox" checked />
+              Можно съесть сразу без готовки
+            </label>
+            <div class="two-col">
+              <label class="f" for="np-store">Магазин
+                <select id="np-store"></select>
+              </label>
+              <label class="f" for="np-price">Цена за 1 единицу (₽)
+                <input id="np-price" type="number" min="0" inputmode="numeric" placeholder="Необязательно" />
+              </label>
+            </div>
+            <button class="btn" type="button" id="np-save">Добавить в базу</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <input id="prod-search" placeholder="Найти продукт..." aria-label="Поиск в базе продуктов" />
+        <div class="filters" id="prod-filters"></div>
+        <div class="stack" id="prod-list"></div>
+      </div>
+    </section>
+
+    <!-- НА БЮДЖЕТ -->
+    <section class="view" id="v-budget" role="tabpanel" aria-labelledby="tab-budget" hidden>
+      <div class="card">
+        <h2>Совет в магазине: что купить сейчас</h2>
+        <p class="small muted">Смотрит, что ты уже съел сегодня, и подбирает полезные варианты из твоих цен.</p>
+        <div class="two-col">
+          <label class="f" for="adv-budget">Сколько денег есть (₽)
+            <input id="adv-budget" type="number" min="30" step="10" value="300" inputmode="numeric" />
+          </label>
+          <label class="f" for="adv-store">В каком ты магазине
+            <select id="adv-store"></select>
+          </label>
+        </div>
+        <div class="row">
+          <button class="btn ghost sm bchip" type="button" data-val="150">150 ₽</button>
+          <button class="btn ghost sm bchip" type="button" data-val="250">250 ₽</button>
+          <button class="btn ghost sm bchip" type="button" data-val="300">300 ₽</button>
+          <button class="btn ghost sm bchip" type="button" data-val="500">500 ₽</button>
+        </div>
+        <label class="chk">
+          <input id="adv-est" type="checkbox" checked />
+          Показывать продукты с ~ориентировочными ценами (пока собираешь реальные)
+        </label>
+        <button class="btn" type="button" id="adv-go">Подобрать с учётом того, что уже ел</button>
+      </div>
+
+      <div class="diag-box" id="advice-diag"></div>
+      <div class="stack" id="advice-baskets"></div>
+    </section>
+
+    <!-- ИТОГИ И НАСТРОЙКИ -->
+    <section class="view" id="v-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2>Правда в цифрах</h2>
+          <div class="row">
+            <button class="btn ghost sm" type="button" id="st-7">7 дней</button>
+            <button class="btn ghost sm" type="button" id="st-30">30 дней</button>
+          </div>
+        </div>
+        <div class="stat-grid" id="st-cards"></div>
+        <h3>Чаще всего ел</h3>
+        <ul class="log-list" id="st-top-foods"></ul>
+        <h3>Причины тяги на срыв</h3>
+        <ul class="log-list" id="st-triggers"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Замеры (раз в неделю)</h2>
+        <p class="small muted">Пока нет весов — можно писать только талию (см), а когда появятся весы — вес (кг).</p>
+        <div class="two-col">
+          <label class="f" for="meas-weight">Вес (кг)
+            <input id="meas-weight" type="number" step="0.1" min="30" inputmode="decimal" placeholder="Напр. 82.4" />
+          </label>
+          <label class="f" for="meas-waist">Талия (см)
+            <input id="meas-waist" type="number" step="0.5" min="40" inputmode="decimal" placeholder="Напр. 92" />
+          </label>
+        </div>
+        <button class="btn dark sm" type="button" id="meas-save">Сохранить замер</button>
+        <ul class="log-list" id="meas-list"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Настройки цели и магазинов</h2>
+        <div class="two-col">
+          <label class="f" for="cfg-mode">Режим
+            <select id="cfg-mode">
+              <option value="observe">Месяц наблюдения (30 дней)</option>
+              <option value="cut">Сброс веса (дефицит)</option>
+            </select>
+          </label>
+          <label class="f" for="cfg-kcal">Ориентир ккал / день
+            <input id="cfg-kcal" type="number" min="1200" step="50" inputmode="numeric" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="f" for="cfg-prot">Цель белка (г / день)
+            <input id="cfg-prot" type="number" min="40" step="5" inputmode="numeric" />
+          </label>
+          <label class="f" for="cfg-steps">Цель шагов / день
+            <input id="cfg-steps" type="number" min="1000" step="500" inputmode="numeric" />
+          </label>
+        </div>
+        <button class="btn sm" type="button" id="cfg-save">Сохранить цели</button>
+
+        <h3>Мои магазины</h3>
+        <div class="row" id="store-list"></div>
+        <div class="row" style="flex-wrap:nowrap">
+          <input id="store-new" placeholder="Новый магазин (напр. Магнит)" aria-label="Новый магазин" />
+          <button class="btn dark sm" type="button" id="store-add" style="flex:none">+</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>☁️ Синхронизация с GitHub</h2>
+        <p class="small muted">Использует тот же приватный репозиторий и токен, что и твой English-трекер (пишет в отдельный файл <code>food-data.json</code>).</p>
+        <div class="gh-status" id="gh-status">Пока сохраняется только на этом устройстве.</div>
+        <div class="stack">
+          <label class="f" for="gh-owner">GitHub логин
+            <input id="gh-owner" autocapitalize="off" autocomplete="off" placeholder="FaridRomelo" />
+          </label>
+          <label class="f" for="gh-repo">Приватный репозиторий
+            <input id="gh-repo" autocapitalize="off" autocomplete="off" placeholder="english-tracker-data" />
+          </label>
+          <label class="f" for="gh-token">Fine-grained Token
+            <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..." />
+          </label>
+        </div>
+        <div class="row">
+          <button class="btn sm" type="button" id="gh-save">Сохранить и синхронизировать</button>
+          <button class="btn ghost sm" type="button" id="gh-pull">Подтянуть</button>
+          <button class="btn ghost sm" type="button" id="gh-off">Отключить</button>
+        </div>
+
+        <details class="box-acc">
+          <summary>Резервная копия файла и тема</summary>
+          <div class="stack">
+            <div class="row">
+              <button class="btn ghost sm" type="button" id="exp-btn">Скачать food-data.json</button>
+              <label class="btn ghost sm" for="imp-json" style="display:inline-block">Загрузить food-data.json</label>
+              <input id="imp-json" type="file" accept="application/json,.json" hidden />
+            </div>
+            <label class="f" for="theme-sel" style="max-width:210px">Тема оформления
+              <select id="theme-sel">
+                <option value="auto">Авто (как в iPhone)</option>
+                <option value="light">Светлая</option>
+                <option value="dark">Тёмная</option>
+              </select>
+            </label>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h3>Правила «Атомных привычек»</h3>
+        <ol class="rules">
+          <li>Зелёный день — за честную запись, даже если был перебор ккал.</li>
+          <li>Никогда не пропускать два дня подряд.</li>
+          <li>Нет сил считать — жми «Нет сил / На глаз», не бросай цепочку.</li>
+          <li>Перед сладким — пауза 5 минут и 1 клик по причине тяги.</li>
+          <li>Я человек, который управляет своей едой, телом и бюджетом.</li>
+        </ol>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
