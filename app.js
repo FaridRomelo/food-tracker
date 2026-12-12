@@ -18,7 +18,7 @@
 
   // Стартовая база (30 продуктов): первые 7 с реальных фото Фарида + его базовые
   const SEED_PRODUCTS = [
-    { id: "sausage", name: "Сосиски Мусульманские", unit: "1 шт (~53г)", kcal: 122, protein: 5.5, group: "protein", readyToEat: true, packSize: 8, estPrice: 15.9, storePrices: { "Самбери": 15.9 }, fav: true },
+    { id: "sausage", name: "Сосиски Мусульманские", unit: "1 шт (~70г)", kcal: 162, protein: 7.4, group: "protein", readyToEat: true, packSize: 6, estPrice: 21.2, storePrices: { "Самбери": 21.2 }, fav: true },
     { id: "bread", name: "Батон Студенческий (хлеб)", unit: "1 кусок (~35г)", kcal: 93, protein: 2.8, group: "carb", readyToEat: true, packSize: 7, estPrice: 5.7, storePrices: { "Самбери": 5.7 }, fav: true },
     { id: "tomato", name: "Помидор красный КНР", unit: "1 шт (~185г)", kcal: 39, protein: 1.1, group: "veg_fruit", readyToEat: true, packSize: 1, estPrice: 28, storePrices: { "Самбери": 28 }, fav: true },
     { id: "mandarin", name: "Танжерин / Мандарин", unit: "1 шт (~90г)", kcal: 35, protein: 0.6, group: "veg_fruit", readyToEat: true, packSize: 4, estPrice: 18, storePrices: { "Самбери": 18 }, fav: true },
@@ -184,6 +184,9 @@
           seedItem && seedItem.storePrices ? seedItem.storePrices : {},
           p.storePrices && typeof p.storePrices === "object" ? p.storePrices : {}
         );
+        if (id === "sausage" && mergedPrices["Самбери"] === 15.9) {
+          mergedPrices["Самбери"] = 21.2;
+        }
         if (seedItem && UPDATED_FROM_PHOTOS.has(id)) {
           products[id] = Object.assign({}, p, {
             name: seedItem.name,
@@ -696,7 +699,10 @@
     const p = S.products[activeProdId];
     if (!p) return;
     const mode = $("ef-mode").value;
+    $("ef-eaten-wrap").hidden = mode !== "split";
     $("ef-price-wrap").hidden = mode === "home";
+    $("ef-qty-label").textContent = mode === "split" ? "Купил всего (шт / пачек / стаканов)" : "Сколько (шт / пачек / стаканов)";
+
     const qty = Math.max(0.5, Number($("ef-qty").value) || 1);
     const st = $("ef-store").value;
 
@@ -706,14 +712,29 @@
       $("ef-price").value = unitP > 0 ? String(Math.round(unitP * qty)) : "";
     }
 
-    const totKcal = mode === "stock" ? 0 : Math.round(p.kcal * qty);
-    const totProt = mode === "stock" ? 0 : round1(p.protein * qty);
     const rub = mode === "home" ? 0 : Math.round(Number($("ef-price").value) || 0);
     const unitCalc = qty > 0 && rub > 0 ? round1(rub / qty) : 0;
-    $("ef-hint").textContent =
-      mode === "stock"
-        ? "В расходы пойдёт " + rub + " ₽ (0 ккал сейчас, добавится в «Дома сейчас»)" + (unitCalc ? " · цена " + unitCalc + " ₽/" + p.unit : "")
-        : "Запишет: " + totKcal + " ккал, белок " + totProt + " г, " + rub + " ₽";
+
+    if (mode === "split") {
+      const eaten = Math.max(0, Math.min(qty, Number($("ef-eaten").value) || 0));
+      const left = round1(qty - eaten);
+      const eatenKcal = Math.round(p.kcal * eaten);
+      const eatenProt = round1(p.protein * eaten);
+      $("ef-hint").textContent =
+        "В расходы: " + rub + " ₽" + (unitCalc ? " (" + unitCalc + " ₽/шт)" : "") +
+        " · В съеденное: " + eaten + " (" + eatenKcal + " ккал, б " + eatenProt + "г)" +
+        " · Останется дома: " + left;
+    } else if (mode === "home") {
+      const totKcal = Math.round(p.kcal * qty);
+      const totProt = round1(p.protein * qty);
+      const curHome = Number((S.pantry || {})[p.id]) || 0;
+      const homeNote = curHome > 0 ? " · Дома сейчас: " + curHome + " → останется: " + Math.max(0, round1(curHome - qty)) : "";
+      $("ef-hint").textContent = "Запишет: " + totKcal + " ккал, белок " + totProt + " г, 0 ₽" + homeNote;
+    } else {
+      const totKcal = Math.round(p.kcal * qty);
+      const totProt = round1(p.protein * qty);
+      $("ef-hint").textContent = "Запишет: " + totKcal + " ккал, белок " + totProt + " г, " + rub + " ₽";
+    }
   }
 
   function openEntryForm(pid, defaultMode) {
@@ -727,6 +748,7 @@
     $("ef-title").textContent = p.name;
     $("ef-meta").textContent = p.unit + " → " + p.kcal + " ккал · белок " + p.protein + " г";
     $("ef-qty").value = "1";
+    $("ef-eaten").value = "0";
     $("ef-mode").value = defaultMode || "buy_eat";
     fillStoreSelect($("ef-store"), false);
     updateEntryFormPrice();
@@ -737,9 +759,10 @@
     activeProdId = null;
   });
   $("ef-qty").addEventListener("input", updateEntryFormPrice);
+  $("ef-eaten").addEventListener("input", updateEntryFormPrice);
   $("ef-mode").addEventListener("change", () => {
     const p = S.products[activeProdId];
-    if (p && $("ef-mode").value === "stock" && Number($("ef-qty").value) === 1 && p.packSize > 1) {
+    if (p && $("ef-mode").value === "split" && Number($("ef-qty").value) === 1 && p.packSize > 1) {
       $("ef-qty").value = String(p.packSize);
       priceTouched = false;
     }
@@ -761,6 +784,13 @@
     })
   );
 
+  document.querySelectorAll("#entry-form [data-eat]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      $("ef-eaten").value = btn.dataset.eat;
+      updateEntryFormPrice();
+    })
+  );
+
   $("entry-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const p = S.products[activeProdId];
@@ -774,19 +804,63 @@
       p.storePrices = p.storePrices || {};
       p.storePrices[store] = round1(rub / qty);
     }
-    if (mode === "stock") addToPantry(p.id, qty);
-    if (mode === "home") consumeFromPantry(p.id, qty);
 
     const k = todayK();
     const d = getDay(k);
+
+    if (mode === "split") {
+      const eaten = Math.max(0, Math.min(qty, Number($("ef-eaten").value) || 0));
+      const left = round1(qty - eaten);
+
+      d.entries.push({
+        id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        ts: new Date().toISOString(),
+        productId: p.id,
+        name: p.name + " ×" + qty + " (купил)",
+        qty,
+        kcal: 0,
+        protein: 0,
+        rub,
+        store,
+        group: p.group,
+        mode: "stock"
+      });
+
+      if (eaten > 0) {
+        d.entries.push({
+          id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+          ts: new Date().toISOString(),
+          productId: p.id,
+          name: p.name + " ×" + eaten + " (из покупки)",
+          qty: eaten,
+          kcal: Math.round(p.kcal * eaten),
+          protein: round1(p.protein * eaten),
+          rub: 0,
+          store: "",
+          group: p.group,
+          mode: "home"
+        });
+      }
+
+      if (left > 0) addToPantry(p.id, left);
+      putDay(k, d);
+      $("entry-form").hidden = true;
+      activeProdId = null;
+      toast("Куплено " + qty + ", съедено " + eaten + ", дома осталось " + left);
+      renderAll();
+      return;
+    }
+
+    if (mode === "home") consumeFromPantry(p.id, qty);
+
     d.entries.push({
       id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       ts: new Date().toISOString(),
       productId: p.id,
-      name: p.name + " ×" + qty + (mode === "stock" ? " (запас)" : mode === "home" ? " (из дома)" : ""),
+      name: p.name + " ×" + qty + (mode === "home" ? " (из дома)" : ""),
       qty,
-      kcal: mode === "stock" ? 0 : Math.round(p.kcal * qty),
-      protein: mode === "stock" ? 0 : round1(p.protein * qty),
+      kcal: Math.round(p.kcal * qty),
+      protein: round1(p.protein * qty),
       rub,
       store: mode === "home" ? "" : store,
       group: p.group,
@@ -1146,23 +1220,27 @@
       }
 
       const inlineForm = el("div", { class: "row", hidden: true });
-      const stSel = el("select", { style: "flex:1;min-width:110px" });
+      const stSel = el("select", { style: "flex:1;min-width:105px" });
       fillStoreSelect(stSel, false);
-      const prInp = el("input", { type: "number", min: "1", step: "0.5", inputmode: "decimal", placeholder: "Цена за " + p.unit, style: "width:125px" });
+      const qtyInp = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", value: String(p.packSize || 1), title: "За сколько шт/порций", style: "width:68px" });
+      const prInp = el("input", { type: "number", min: "1", step: "0.5", inputmode: "decimal", placeholder: "Сумма ₽", style: "width:105px" });
       const saveBtn = el("button", { class: "btn sm", type: "button", text: "Ок" });
       saveBtn.addEventListener("click", () => {
-        const val = round1(prInp.value);
-        if (val <= 0) {
-          toast("Введи цену > 0");
+        const qCnt = Math.max(1, Number(qtyInp.value) || 1);
+        const totalSum = round1(prInp.value);
+        if (totalSum <= 0) {
+          toast("Введи сумму > 0");
           return;
         }
+        const unitVal = round1(totalSum / qCnt);
         p.storePrices = p.storePrices || {};
-        p.storePrices[stSel.value] = val;
+        p.storePrices[stSel.value] = unitVal;
+        if (qCnt > 1) p.packSize = qCnt;
         saveState();
-        toast("Сохранено: " + p.name + " (" + stSel.value + " — " + val + " ₽)");
+        toast("Сохранено: " + p.name + " (" + stSel.value + " — " + unitVal + " ₽/шт)");
         renderAll();
       });
-      inlineForm.append(stSel, prInp, saveBtn);
+      inlineForm.append(stSel, el("span", { class: "small muted", text: "за" }), qtyInp, el("span", { class: "small muted", text: "шт:" }), prInp, saveBtn);
 
       const addPriceBtn = el("button", {
         class: "btn ghost sm",
