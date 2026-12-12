@@ -7,7 +7,7 @@
   const TAB_KEY = "food-tracker-tab";
   const GH_FILE = "food-data.json";
 
-  const DEFAULT_STORES = ["Самбери", "Пятёрочка", "Ближний"];
+  const DEFAULT_STORES = ["Самбери", "Раз Два", "Пятёрочка", "Ближний"];
   const GROUP_LABELS = {
     protein: "Белок",
     veg_fruit: "Овощи/фрукты",
@@ -16,15 +16,19 @@
     drink: "Напиток"
   };
 
-  // Стартовая база (27 продуктов): сначала 7 названных продуктов Фарида, затем базовые
+  // Стартовая база (30 продуктов): первые 7 с реальных фото Фарида + его базовые
   const SEED_PRODUCTS = [
+    { id: "sausage", name: "Сосиски Мусульманские", unit: "1 шт (~53г)", kcal: 122, protein: 5.5, group: "protein", readyToEat: true, packSize: 8, estPrice: 15.9, storePrices: { "Самбери": 15.9 }, fav: true },
+    { id: "bread", name: "Батон Студенческий (хлеб)", unit: "1 кусок (~35г)", kcal: 93, protein: 2.8, group: "carb", readyToEat: true, packSize: 7, estPrice: 5.7, storePrices: { "Самбери": 5.7 }, fav: true },
+    { id: "tomato", name: "Помидор красный КНР", unit: "1 шт (~185г)", kcal: 39, protein: 1.1, group: "veg_fruit", readyToEat: true, packSize: 1, estPrice: 28, storePrices: { "Самбери": 28 }, fav: true },
+    { id: "mandarin", name: "Танжерин / Мандарин", unit: "1 шт (~90г)", kcal: 35, protein: 0.6, group: "veg_fruit", readyToEat: true, packSize: 4, estPrice: 18, storePrices: { "Самбери": 18 }, fav: true },
+    { id: "mintai_rice", name: "Минтай жареный с рисом (250г)", unit: "1 порция (250г)", kcal: 536, protein: 18.0, group: "protein", readyToEat: true, packSize: 1, estPrice: 180, storePrices: {}, fav: true },
+    { id: "mango_juice", name: "Сок манго Jin Yi Niu (1.25л)", unit: "1 стакан (250мл)", kcal: 53, protein: 0.0, group: "drink", readyToEat: true, packSize: 5, estPrice: 30, storePrices: {}, fav: true },
+    { id: "mayo_maheev", name: "Майонез Махеевъ (переп. яйцо)", unit: "1 ст. ложка (~15г)", kcal: 91, protein: 0.0, group: "snack", readyToEat: true, packSize: 12, estPrice: 7, storePrices: {}, fav: true },
+
     { id: "egg_fried", name: "Яйцо жареное", unit: "1 шт", kcal: 95, protein: 6.5, group: "protein", readyToEat: false, packSize: 10, estPrice: 14, fav: true },
     { id: "egg_boiled", name: "Яйцо варёное", unit: "1 шт", kcal: 75, protein: 6.3, group: "protein", readyToEat: false, packSize: 10, estPrice: 14, fav: true },
-    { id: "sausage", name: "Сосиска", unit: "1 шт (~55г)", kcal: 130, protein: 6.0, group: "protein", readyToEat: true, packSize: 6, estPrice: 35, fav: true },
-    { id: "tomato", name: "Помидор", unit: "1 шт (~120г)", kcal: 24, protein: 1.1, group: "veg_fruit", readyToEat: true, packSize: 1, estPrice: 35, fav: true },
     { id: "milk", name: "Молоко 2.5%", unit: "1 стакан (250мл)", kcal: 130, protein: 7.0, group: "drink", readyToEat: true, packSize: 4, estPrice: 28, fav: true },
-    { id: "bread", name: "Хлеб", unit: "1 кусок (~35г)", kcal: 85, protein: 2.8, group: "carb", readyToEat: true, packSize: 10, estPrice: 7, fav: true },
-    { id: "mandarin", name: "Мандарин", unit: "1 шт (~80г)", kcal: 40, protein: 0.7, group: "veg_fruit", readyToEat: true, packSize: 1, estPrice: 20, fav: true },
     { id: "coffee_milk", name: "Кофе с молоком", unit: "1 чашка", kcal: 60, protein: 2.0, group: "drink", readyToEat: true, packSize: 1, estPrice: 18, fav: true },
     { id: "coffee_black", name: "Кофе чёрный", unit: "1 чашка", kcal: 5, protein: 0.0, group: "drink", readyToEat: true, packSize: 1, estPrice: 10, fav: true },
 
@@ -142,14 +146,17 @@
   const fmtRub = (n) => Math.round(Number(n) || 0) + " ₽";
 
   // ---------- состояние ----------
+  const UPDATED_FROM_PHOTOS = new Set(["sausage", "bread", "tomato", "mandarin"]);
+
   function createInitialState() {
     const products = {};
     for (const p of SEED_PRODUCTS) {
-      products[p.id] = Object.assign({ storePrices: {} }, p);
+      products[p.id] = Object.assign({}, p, { storePrices: Object.assign({}, p.storePrices || {}) });
     }
     return {
       days: {},
       products,
+      pantry: {},
       stores: DEFAULT_STORES.slice(),
       urges: [],
       measurements: [],
@@ -171,13 +178,37 @@
     if (raw.products && typeof raw.products === "object") {
       for (const [id, p] of Object.entries(raw.products)) {
         if (!p || !p.name) continue;
-        products[id] = Object.assign({ id, unit: "1 шт", kcal: 0, protein: 0, group: "carb", readyToEat: true, packSize: 1, estPrice: 0, storePrices: {} }, products[id] || {}, p);
-        if (!products[id].storePrices || typeof products[id].storePrices !== "object") products[id].storePrices = {};
+        const seedItem = base.products[id];
+        const mergedPrices = Object.assign(
+          {},
+          seedItem && seedItem.storePrices ? seedItem.storePrices : {},
+          p.storePrices && typeof p.storePrices === "object" ? p.storePrices : {}
+        );
+        if (seedItem && UPDATED_FROM_PHOTOS.has(id)) {
+          products[id] = Object.assign({}, p, {
+            name: seedItem.name,
+            unit: seedItem.unit,
+            kcal: seedItem.kcal,
+            protein: seedItem.protein,
+            packSize: seedItem.packSize,
+            estPrice: seedItem.estPrice,
+            fav: seedItem.fav,
+            storePrices: mergedPrices
+          });
+        } else {
+          products[id] = Object.assign(
+            { id, unit: "1 шт", kcal: 0, protein: 0, group: "carb", readyToEat: true, packSize: 1, estPrice: 0 },
+            seedItem || {},
+            p,
+            { storePrices: mergedPrices }
+          );
+        }
       }
     }
     return {
       days: raw.days && typeof raw.days === "object" ? raw.days : {},
       products,
+      pantry: raw.pantry && typeof raw.pantry === "object" ? raw.pantry : {},
       stores: Array.isArray(raw.stores) && raw.stores.length ? raw.stores : base.stores,
       urges: Array.isArray(raw.urges) ? raw.urges : [],
       measurements: Array.isArray(raw.measurements) ? raw.measurements : [],
@@ -579,7 +610,53 @@
     renderAll();
   });
 
-  // ---------- СЕГОДНЯ: Быстрый ввод и покупка ----------
+  // ---------- СЕГОДНЯ: Полка «Дома сейчас» и быстрый ввод ----------
+  function addToPantry(pid, qty) {
+    if (!pid || qty <= 0) return;
+    S.pantry = S.pantry || {};
+    S.pantry[pid] = round1((Number(S.pantry[pid]) || 0) + qty);
+  }
+
+  function consumeFromPantry(pid, qty) {
+    if (!pid || qty <= 0 || !S.pantry) return;
+    const cur = Number(S.pantry[pid]) || 0;
+    if (cur <= 0) return;
+    const left = round1(cur - qty);
+    if (left <= 0) delete S.pantry[pid];
+    else S.pantry[pid] = left;
+  }
+
+  function renderPantry() {
+    const card = $("pantry-card");
+    const box = $("pantry-list");
+    box.textContent = "";
+    const items = Object.entries(S.pantry || {}).filter(([pid, qty]) => S.products[pid] && Number(qty) > 0);
+    card.hidden = items.length === 0;
+    if (!items.length) return;
+
+    for (const [pid, qty] of items) {
+      const p = S.products[pid];
+      const useBtn = el("button", {
+        class: "pantry-use",
+        type: "button",
+        text: p.name + " · ост. " + qty,
+        onclick: () => openEntryForm(pid, "home")
+      });
+      const delBtn = el("button", {
+        class: "pantry-del",
+        type: "button",
+        "aria-label": "Убрать из дома " + p.name,
+        text: "×",
+        onclick: () => {
+          delete S.pantry[pid];
+          saveState();
+          renderAll();
+        }
+      });
+      box.append(el("span", { class: "pantry-chip" }, useBtn, delBtn));
+    }
+  }
+
   let activeProdId = null;
 
   function renderQuickGrid() {
@@ -635,11 +712,11 @@
     const unitCalc = qty > 0 && rub > 0 ? round1(rub / qty) : 0;
     $("ef-hint").textContent =
       mode === "stock"
-        ? "В расходы пойдёт " + rub + " ₽ (0 ккал сейчас)" + (unitCalc ? " · сохранит цену " + unitCalc + " ₽/" + p.unit : "")
+        ? "В расходы пойдёт " + rub + " ₽ (0 ккал сейчас, добавится в «Дома сейчас»)" + (unitCalc ? " · цена " + unitCalc + " ₽/" + p.unit : "")
         : "Запишет: " + totKcal + " ккал, белок " + totProt + " г, " + rub + " ₽";
   }
 
-  function openEntryForm(pid) {
+  function openEntryForm(pid, defaultMode) {
     const p = S.products[pid];
     if (!p) return;
     activeProdId = pid;
@@ -650,7 +727,7 @@
     $("ef-title").textContent = p.name;
     $("ef-meta").textContent = p.unit + " → " + p.kcal + " ккал · белок " + p.protein + " г";
     $("ef-qty").value = "1";
-    $("ef-mode").value = "buy_eat";
+    $("ef-mode").value = defaultMode || "buy_eat";
     fillStoreSelect($("ef-store"), false);
     updateEntryFormPrice();
   }
@@ -660,7 +737,14 @@
     activeProdId = null;
   });
   $("ef-qty").addEventListener("input", updateEntryFormPrice);
-  $("ef-mode").addEventListener("change", updateEntryFormPrice);
+  $("ef-mode").addEventListener("change", () => {
+    const p = S.products[activeProdId];
+    if (p && $("ef-mode").value === "stock" && Number($("ef-qty").value) === 1 && p.packSize > 1) {
+      $("ef-qty").value = String(p.packSize);
+      priceTouched = false;
+    }
+    updateEntryFormPrice();
+  });
   $("ef-store").addEventListener("change", () => {
     priceTouched = false;
     updateEntryFormPrice();
@@ -690,6 +774,8 @@
       p.storePrices = p.storePrices || {};
       p.storePrices[store] = round1(rub / qty);
     }
+    if (mode === "stock") addToPantry(p.id, qty);
+    if (mode === "home") consumeFromPantry(p.id, qty);
 
     const k = todayK();
     const d = getDay(k);
@@ -794,6 +880,7 @@
     }
     p.storePrices = p.storePrices || {};
     p.storePrices[store] = round1(rub / qty);
+    addToPantry(p.id, qty);
 
     const k = todayK();
     const d = getDay(k);
@@ -873,48 +960,66 @@
     })
   );
 
-  // ---------- Лента дня, заметки, полоса 14 дней ----------
-  function renderTodayLog() {
-    const d = getDay(todayK());
+  // ---------- Раздельные ленты: Съел и Купил, заметки, 14 дней ----------
+  function makeLogRow(e, subText) {
+    const del = el("button", { class: "linkbtn", type: "button", text: "удалить" });
+    del.addEventListener("click", () => {
+      if (del.dataset.arm) {
+        const cur = getDay(todayK());
+        cur.entries = cur.entries.filter((x) => x.id !== e.id);
+        putDay(todayK(), cur);
+        renderAll();
+      } else {
+        del.dataset.arm = "1";
+        del.textContent = "точно?";
+        setTimeout(() => {
+          delete del.dataset.arm;
+          del.textContent = "удалить";
+        }, 4000);
+      }
+    });
+    return el(
+      "li",
+      null,
+      el("span", null, el("strong", { text: e.name }), el("br"), el("span", { class: "small muted num", text: subText })),
+      del
+    );
+  }
+
+  function renderTodayLists() {
+    const t = todayK();
+    const d = getDay(t);
+    const tot = dayTotals(t);
     $("today-count").textContent = d.entries.length + " зап.";
-    const ul = $("today-log");
-    ul.textContent = "";
-    if (!d.entries.length) {
-      ul.append(el("li", { class: "muted" }, "Пока пусто. Нажми на любой продукт выше."));
-      return;
+    $("eaten-sum").textContent = tot.kcal + " ккал · белок " + tot.protein + " г";
+    $("bought-sum").textContent = fmtRub(tot.rub);
+
+    const ulEaten = $("today-eaten");
+    ulEaten.textContent = "";
+    const eaten = d.entries.filter((e) => e.mode !== "stock").slice().reverse();
+    if (!eaten.length) {
+      ulEaten.append(el("li", { class: "muted" }, "Ещё ничего не записано в съеденное."));
+    } else {
+      for (const e of eaten) {
+        const sub = [e.kcal + " ккал", e.protein ? "б " + e.protein + "г" : null, e.mode === "home" ? "из дома (0 ₽)" : null]
+          .filter(Boolean)
+          .join(" · ");
+        ulEaten.append(makeLogRow(e, sub));
+      }
     }
-    for (const e of d.entries.slice().reverse()) {
-      const del = el("button", { class: "linkbtn", type: "button", text: "удалить" });
-      del.addEventListener("click", () => {
-        if (del.dataset.arm) {
-          const cur = getDay(todayK());
-          cur.entries = cur.entries.filter((x) => x.id !== e.id);
-          putDay(todayK(), cur);
-          renderAll();
-        } else {
-          del.dataset.arm = "1";
-          del.textContent = "точно?";
-          setTimeout(() => {
-            delete del.dataset.arm;
-            del.textContent = "удалить";
-          }, 4000);
-        }
-      });
-      const sub = [
-        e.kcal ? e.kcal + " ккал" : "0 ккал",
-        e.protein ? "б " + e.protein + "г" : null,
-        e.rub ? e.rub + " ₽" + (e.store ? " (" + e.store + ")" : "") : "0 ₽"
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      ul.append(
-        el(
-          "li",
-          null,
-          el("span", null, el("strong", { text: e.name }), el("br"), el("span", { class: "small muted num", text: sub })),
-          del
-        )
-      );
+
+    const ulBought = $("today-bought");
+    ulBought.textContent = "";
+    const bought = d.entries.filter((e) => e.mode === "stock" || (Number(e.rub) || 0) > 0).slice().reverse();
+    if (!bought.length) {
+      ulBought.append(el("li", { class: "muted" }, "Покупок за сегодня нет."));
+    } else {
+      for (const e of bought) {
+        const sub = [(e.rub || 0) + " ₽", e.store || null, e.mode === "stock" ? "в запас (дома)" : "сразу съел"]
+          .filter(Boolean)
+          .join(" · ");
+        ulBought.append(makeLogRow(e, sub));
+      }
     }
   }
 
@@ -1301,6 +1406,7 @@
             const k = todayK();
             const d = getDay(k);
             for (const it of b.data.items) {
+              addToPantry(it.p.id, 1);
               d.entries.push({
                 id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
                 ts: new Date().toISOString(),
@@ -1580,8 +1686,9 @@
     renderHero();
     renderDayState();
     renderSteps();
+    renderPantry();
     renderQuickGrid();
-    renderTodayLog();
+    renderTodayLists();
     renderNote();
     renderStrip();
     if (tab === "products") renderProductsTab();

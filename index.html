@@ -48,6 +48,15 @@
         </div>
       </div>
 
+      <!-- Дома сейчас (осталось от покупок) -->
+      <div class="card" id="pantry-card" hidden>
+        <div class="row" style="justify-content:space-between">
+          <h3>🏠 Дома сейчас</h3>
+          <span class="small muted">нажми, когда съел — 0 ₽</span>
+        </div>
+        <div class="row" id="pantry-list"></div>
+      </div>
+
       <!-- Быстрый ввод еды и трат -->
       <div class="card">
         <div class="row" style="justify-content:space-between">
@@ -163,10 +172,21 @@
         </div>
       </div>
 
-      <!-- Лента сегодняшнего дня -->
+      <!-- Раздельно: Съел и Купил -->
       <div class="card">
-        <h3>Сегодня записано</h3>
-        <ul class="log-list" id="today-log"></ul>
+        <div class="row" style="justify-content:space-between">
+          <h3>🍽 Съел сегодня</h3>
+          <span class="chip ok" id="eaten-sum">0 ккал</span>
+        </div>
+        <ul class="log-list" id="today-eaten"></ul>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h3>🛒 Купил сегодня (расходы)</h3>
+          <span class="chip gold" id="bought-sum">0 ₽</span>
+        </div>
+        <ul class="log-list" id="today-bought"></ul>
       </div>
 
       <!-- Заметка -->
